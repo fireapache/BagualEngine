@@ -31,7 +31,7 @@ The engine compiles a game project with engine test modules. It's using ImGUI to
 
 * Scene with node and component structure
 * Multithread CPU renderer
-* 4 rendering methods including BVH and Embree
+* CPU ray tracing with [tinybvh](https://github.com/jbikker/tinybvh)
 * OBJ mesh file importer (only triangles for now, materials not supported atm)
 * Super simple to use straight in main.cpp
 * Very customizable and easy to improve uppon

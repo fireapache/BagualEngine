@@ -190,8 +190,6 @@ namespace bgl
 
 	BMeshComponent::BMeshComponent( BScene* scene, BNode* owner, BModule* module, const char* name, const char* assetPath )
 		: BComponent( scene, owner, module, name )
-		, rtcGeometry( nullptr )
-		, rtcGeomId( RTC_INVALID_GEOMETRY_ID )
 		, m_showWireframe( false )
 	{
 		m_scene = scene;
@@ -208,7 +206,6 @@ namespace bgl
 	{
 		g_meshComponentTriangles.remove( &m_meshData.triangles );
 		g_meshComponents.remove( this );
-		rtcReleaseGeometry( rtcGeometry );
 		setSceneDirty();
 	}
 
@@ -249,45 +246,27 @@ namespace bgl
 
 		const objl::Loader triLoader( assetPath );
 
-		rtcGeometry = rtcNewGeometry( BScene::rtcDevice, RTC_GEOMETRY_TYPE_TRIANGLE );
-		auto rtcVertices = 
-			static_cast< float* >( rtcSetNewGeometryBuffer(
-				rtcGeometry,
-				RTC_BUFFER_TYPE_VERTEX,
-				0,
-				RTC_FORMAT_FLOAT3,
-				3 * sizeof( float ),
-				triLoader.LoadedVertices.size() ) );
-
-		for( size_t i = 0; i < triLoader.LoadedVertices.size(); ++i )
+		m_rayTraceTriangles.clear();
+		m_rayTraceTriangles.reserve( triLoader.LoadedIndices.size() * 4 );
+		for( const unsigned index : triLoader.LoadedIndices )
 		{
-			float* x = rtcVertices + ( 3 * i );
-			const auto& loadedVertex = triLoader.LoadedVertices[ i ];
-			memcpy( x, &( loadedVertex.Position.X ), 3 * sizeof( float ) );
+			const auto& position = triLoader.LoadedVertices[ index ].Position;
+			m_rayTraceTriangles.push_back( position.X );
+			m_rayTraceTriangles.push_back( position.Y );
+			m_rayTraceTriangles.push_back( position.Z );
+			m_rayTraceTriangles.push_back( 0.f );
 		}
-
-		unsigned* rtcIndices = 
-			static_cast< unsigned* >( rtcSetNewGeometryBuffer(
-				rtcGeometry,
-				RTC_BUFFER_TYPE_INDEX, 
-				0,
-				RTC_FORMAT_UINT3,
-				3 * sizeof( unsigned ),
-				triLoader.LoadedIndices.size() ) );
-
-		memcpy( rtcIndices, triLoader.LoadedIndices.data(), triLoader.LoadedIndices.size() * sizeof( unsigned ) );
-
-		rtcCommitGeometry( rtcGeometry );
 	}
 
-	void BMeshComponent::detachFromScene( RTCScene rtcScene )
+	void BMeshComponent::addRayTraceTriangle( const BTriangle< float >& tri )
 	{
-		rtcDetachGeometry( rtcScene, rtcGeomId );
-	}
-
-	void BMeshComponent::attachToScene( RTCScene rtcScene )
-	{
-		rtcGeomId = rtcAttachGeometry( rtcScene, rtcGeometry );
+		for( const BVec3f* v : { &tri.v0, &tri.v1, &tri.v2 } )
+		{
+			m_rayTraceTriangles.push_back( v->x );
+			m_rayTraceTriangles.push_back( v->y );
+			m_rayTraceTriangles.push_back( v->z );
+			m_rayTraceTriangles.push_back( 0.f );
+		}
 	}
 
 	bool BMeshComponent::getShowWireframe() const
@@ -321,49 +300,15 @@ namespace bgl
 		for( auto& tri : triangles )
 		{
 			addUniqueTriEdges( tri );
+			addRayTraceTriangle( tri );
 		}
 
-		rtcGeometry = rtcNewGeometry( BScene::rtcDevice, RTC_GEOMETRY_TYPE_TRIANGLE );
-		auto rtcVertices = 
-			static_cast< float* >( rtcSetNewGeometryBuffer(
-				rtcGeometry,
-				RTC_BUFFER_TYPE_VERTEX,
-				0,
-				RTC_FORMAT_FLOAT3,
-				3 * sizeof( float ),
-				m_meshData.triangles.size() * 3 ) );
-
-		unsigned* rtcIndices = 
-			static_cast< unsigned* >( rtcSetNewGeometryBuffer(
-				rtcGeometry,
-				RTC_BUFFER_TYPE_INDEX, 
-				0,
-				RTC_FORMAT_UINT3,
-				3 * sizeof( unsigned ),
-				m_meshData.triangles.size() * 3 ) );
-
-		for( unsigned i = 0; i < m_meshData.triangles.size(); ++i )
-		{
-			float* x = rtcVertices + ( 9 * i );
-			const auto& loadedVertex = m_meshData.triangles[ i ];
-			memcpy( x, &( loadedVertex.v0.x ), 9 * sizeof( float ) );
-			auto indexPtr = rtcIndices + 9 * i;
-			unsigned indexes[ 9 ] = { 9 * i, 9 * i + 1, 9 * i + 2, 9 * i + 3, 9 * i + 4, 9 * i + 5, 9 * i + 6, 9 * i + 7, 9 * i + 8 };
-			memcpy( indexPtr, indexes, 9 * sizeof( float ) );
-		}
-		
-		rtcCommitGeometry( rtcGeometry );
 		setSceneDirty();
 	}
 
 	BScene::BScene()
 	{
 		m_sceneRoot = std::make_unique< BNode >( this, nullptr, "Scene Root" );
-
-		if( !rtcDevice )
-		{
-			rtcDevice = rtcNewDevice( nullptr );
-		}
 	}
 
 	BScene::~BScene()
@@ -378,14 +323,11 @@ namespace bgl
 			delete component;
 		}
 
-		// releaseing rtc scenes
-		for( auto renderStage : renderStages )
+		for( const auto renderStage : renderStages )
 		{
-			rtcReleaseScene( renderStage->rtcScene );
+			delete renderStage;
 		}
 	}
-
-	RTCDevice BScene::rtcDevice = nullptr;
 
 	void BScene::update()
 	{
@@ -395,7 +337,7 @@ namespace bgl
 			renderStages.add( renderStage );
 
 			auto& edges = renderStage->edges;
-			renderStage->rtcScene = rtcNewScene( rtcDevice );
+			renderStage->rayTraceScene = std::make_unique< BRayTraceScene >();
 			
 			for( auto meshComp : BMeshComponent::g_meshComponents )
 			{
@@ -409,7 +351,7 @@ namespace bgl
 					continue;
 				}
 
-				meshComp->attachToScene( renderStage->rtcScene );
+				renderStage->rayTraceScene->addTriangles( meshComp->getRayTraceTriangles() );
 
 				auto& compEdges = meshComp->getMeshData().edges;
 
@@ -424,26 +366,24 @@ namespace bgl
 				}
 			}
 
-			rtcCommitScene( renderStage->rtcScene );
+			renderStage->rayTraceScene->build();
 
 			renderStage->state = BRenderStage::State::Ready;
 			m_bDirty = false;
 		}
 
-		// releaseing old rtc scenes
-		for( auto renderStage : renderStages )
-		{
-			if( renderStage->state == BRenderStage::State::Old )
+		// deleting unused render stages and their ray tracing scenes
+		std::erase_if(
+			static_cast< std::vector< BRenderStage* >& >( renderStages ),
+			[]( const BRenderStage* rs )
 			{
-				rtcReleaseScene( renderStage->rtcScene );
-			}
-		}
-
-		// deleting unused render stages
-		const auto [ first, last ] = std::ranges::remove_if(
-			renderStages,
-			[]( const BRenderStage* rs ) { return rs->state == BRenderStage::State::Old; } );
-		renderStages.erase( first, last );
+				if( rs->state != BRenderStage::State::Old )
+				{
+					return false;
+				}
+				delete rs;
+				return true;
+			} );
 	}
 
 	BRenderStage* BScene::getNextRenderStage()

@@ -375,7 +375,7 @@ namespace bgl
 
 				// Getting scene triangles
 
-				ScanTriangles_Embree( renderStage, triangleScanParams );
+				ScanTriangles_TinyBVH( renderStage, triangleScanParams );
 
 				if( triangleScanParams.bHit )
 				{
@@ -414,30 +414,15 @@ namespace bgl
 
 #pragma endregion
 
-	inline void BGraphicsDriverGeneric::ScanTriangles_Embree( BRenderStage* renderStage, BFTriangleScanParams& p )
+	inline void BGraphicsDriverGeneric::ScanTriangles_TinyBVH( BRenderStage* renderStage, BFTriangleScanParams& p )
 	{
-		RTCRayHit rayhit;
-		rayhit.ray.org_x = p.orig.x;
-		rayhit.ray.org_y = p.orig.y;
-		rayhit.ray.org_z = p.orig.z;
-		rayhit.ray.dir_x = p.dir.x;
-		rayhit.ray.dir_y = p.dir.y;
-		rayhit.ray.dir_z = p.dir.z;
-		rayhit.ray.tnear = 0;
-		rayhit.ray.tfar = std::numeric_limits< float >::infinity();
-		rayhit.ray.mask = -1;
-		rayhit.ray.flags = 0;
-		rayhit.hit.geomID = RTC_INVALID_GEOMETRY_ID;
-		rayhit.hit.instID[ 0 ] = RTC_INVALID_GEOMETRY_ID;
-
-		rtcIntersect1( renderStage->rtcScene, &rayhit );
-
-		if( rayhit.hit.geomID != RTC_INVALID_GEOMETRY_ID )
+		BRayHit hit;
+		if( renderStage->rayTraceScene->intersect( p.orig, p.dir, hit ) )
 		{
 			p.bHit = true;
-			p.t = rayhit.ray.tfar;
-			p.u = rayhit.hit.u;
-			p.v = rayhit.hit.v;
+			p.t = hit.t;
+			p.u = hit.u;
+			p.v = hit.v;
 		}
 	}
 

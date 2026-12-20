@@ -1,0 +1,2 @@
+tinybvh 1.9.2 (https://github.com/jbikker/tinybvh, commit 58439efd892f6738f7ffc4e7fcf3cd50ecb9a3b2), MIT license.
+Only the library headers are vendored; include tiny_bvh.h.

@@ -13,6 +13,7 @@
 		IMGUI
 		IMGUI-NE
 		BVH
+		TinyBVH (header only)
 
 	Windows:
 		Debug, Release
@@ -280,7 +281,7 @@ project "BagualEngine"
 		"Source/IMGUI-NE/",
 		"Source/OBJ-Loader/",
 		"Source/BVH/src/",
-		"Source/Embree/include/",
+		"Source/TinyBVH/",
 		"Source/glm/",
 	}
 
@@ -292,9 +293,7 @@ project "BagualEngine"
 		"GLFW.lib",
 		"IMGUI.lib",
 		"IMGUI-NE.lib",
-		"opengl32.lib",
-		"embree4.lib",
-		"tbb12.lib"
+		"opengl32.lib"
 	}
 
 	libdirs
@@ -302,8 +301,7 @@ project "BagualEngine"
 		("Intermediate/GLAD-" .. outputdir),
 		("Intermediate/GLFW-" .. outputdir),
 		("Intermediate/IMGUI-" .. outputdir),
-		("Intermediate/IMGUI-NE-" .. outputdir),
-		"Source/Embree/lib/"
+		("Intermediate/IMGUI-NE-" .. outputdir)
 	}
 
 	files
@@ -323,6 +321,10 @@ project "BagualEngine"
 		cppdialect "C++20"
 		staticruntime "On"
 		systemversion "latest"
+
+	-- tinybvh's fastest CPU traversal (BVH4_CPU) needs AVX2
+	filter "platforms:x64"
+		vectorextensions "AVX2"
 
 	filter "configurations:Debug"
 		defines "BGL_DEBUG"
@@ -357,7 +359,6 @@ project "BagualGame"
 		cppdialect "C++17"
 		staticruntime "On"
 		systemversion "latest"
-		postbuildcommands { "xcopy /y /d $(ProjectDir)..\\Embree\\bin\\*.dll $(ProjectDir)$(OutDir)" }
 
 	filter "configurations:Debug"
 		symbols "On"

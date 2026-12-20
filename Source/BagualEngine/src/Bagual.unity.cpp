@@ -17,6 +17,7 @@
 #include "Module.cpp"
 #include "PlatformBase.cpp"
 #include "PlatformGeneric.cpp"
+#include "RayTracing.cpp"
 #include "Scene.cpp"
 #include "Settings.cpp"
 #include "Viewport.cpp"

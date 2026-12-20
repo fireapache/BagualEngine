@@ -2,13 +2,13 @@
 
 #include "BagualEngine.h"
 #include "Module.h"
+#include "RayTracing.h"
 #include "Settings.h"
 #include "Types.h"
 #include <bvh/v2/bvh.h>
 #include <memory>
 #include <mutex>
 #include <semaphore>
-#include <embree4/rtcore.h>
 
 namespace bgl
 {
@@ -142,8 +142,10 @@ namespace bgl
 
 		BColor color;
 
-		RTCGeometry rtcGeometry;
-		unsigned rtcGeomId;
+		// ray tracing triangle soup: 3 vertices per triangle, 4 floats per vertex (x, y, z, unused)
+		BArray< float > m_rayTraceTriangles;
+
+		void addRayTraceTriangle( const BTriangle< float >& tri );
 
 	public:
 		BMeshComponent(
@@ -155,8 +157,11 @@ namespace bgl
 		~BMeshComponent() override;
 
 		void loadMesh( const char* assetPath );
-		void detachFromScene( RTCScene rtcScene );
-		void attachToScene( RTCScene rtcScene );
+
+		[[nodiscard]] const BArray< float >& getRayTraceTriangles() const
+		{
+			return m_rayTraceTriangles;
+		}
 
 		[[nodiscard]] bool getShowWireframe() const;
 		bool& getShowWireframe_Mutable();
@@ -262,7 +267,7 @@ namespace bgl
 	class BRenderStage
 	{
 	public:
-		RTCScene rtcScene;
+		std::unique_ptr< BRayTraceScene > rayTraceScene;
 
 		class EdgeData
 		{
@@ -299,8 +304,6 @@ namespace bgl
 		BScene();
 
 		~BScene();
-
-		static RTCDevice rtcDevice;
 
 		void update();
 
